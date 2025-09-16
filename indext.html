@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Map of Islamic Scholars</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden; /* Prevent scrollbars on the body */
+        }
+        .font-amiri {
+            font-family: 'Amiri', serif;
+        }
+        /* Custom Leaflet marker styles */
+        .scholar-cluster-icon {
+            background-color: rgba(37, 99, 235, 0.8); /* bg-blue-700 with opacity */
+            border: 2px solid #fff;
+            color: #fff;
+            border-radius: 50%;
+            text-align: center;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            transition: transform 0.2s ease-in-out;
+        }
+        .scholar-cluster-icon:hover {
+            transform: scale(1.1);
+        }
+        .leaflet-tooltip-custom {
+            background-color: transparent;
+            border: none;
+            box-shadow: none;
+            font-weight: bold;
+            color: #1f2937;
+            text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
+            pointer-events: none; 
+        }
+        /* Custom scrollbar for modal */
+        #scholarModalContent::-webkit-scrollbar {
+            width: 8px;
+        }
+        #scholarModalContent::-webkit-scrollbar-track {
+            background: #f1f5f9; /* slate-100 */
+        }
+        #scholarModalContent::-webkit-scrollbar-thumb {
+            background: #94a3b8; /* slate-400 */
+            border-radius: 4px;
+        }
+        #scholarModalContent::-webkit-scrollbar-thumb:hover {
+            background: #64748b; /* slate-500 */
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 flex flex-col h-screen">
+
+    <!-- Header -->
+    <header class="bg-white shadow-md p-4 z-30 flex items-center justify-between">
+        <div class="w-1/3 flex justify-start">
+             <button id="sidebarToggle" class="p-2 rounded-full text-slate-600 hover:text-blue-600 hover:bg-slate-50 transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
+            </button>
+        </div>
+        <div class="w-1/3 text-center">
+             <h1 class="text-xl md:text-2xl font-bold text-slate-700 whitespace-nowrap">Islamic Scholars Map</h1>
+        </div>
+        <div class="w-1/3"></div> <!-- Empty spacer for centering title -->
+    </header>
+
+    <!-- Main Content -->
+    <div class="flex-grow flex relative">
+        <!-- Filters Sidebar -->
+        <aside id="filterSidebar" class="bg-white w-64 p-4 space-y-6 shadow-lg z-20 transition-transform transform -translate-x-full absolute h-full overflow-y-auto">
+            <h2 class="text-lg font-semibold border-b pb-2">Filters</h2>
+            
+            <div>
+                <h3 class="font-semibold mb-2">School of Thought (Madhab)</h3>
+                <div id="madhab-filters" class="space-y-1 text-sm"></div>
+            </div>
+
+            <div>
+                <h3 class="font-semibold mb-2">Field of Specialization</h3>
+                <div id="specialization-filters" class="space-y-1 text-sm"></div>
+            </div>
+        </aside>
+
+        <main class="flex-grow h-full z-10">
+            <div id="map" class="h-full w-full"></div>
+        </main>
+    </div>
+
+    <footer class="bg-white p-4 shadow-inner z-30">
+        <div class="flex flex-col items-center">
+            <label for="timeline" class="font-semibold mb-2 text-slate-700">Timeline: <span id="year-display" class="font-bold text-blue-600 text-lg">632 CE</span></label>
+            <input id="timeline" type="range" min="632" max="2024" value="632" class="w-11/12 md:w-3/4 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+             <div class="flex items-center justify-center mt-3 space-x-2 text-sm">
+                <span id="ceLabel" class="font-semibold text-blue-600">CE</span>
+                <label for="calendarToggle" class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="calendarToggle" class="sr-only peer">
+                    <div class="w-11 h-6 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                </label>
+                <span id="ahLabel" class="font-semibold text-slate-500">AH</span>
+            </div>
+        </div>
+    </footer>
+
+    <div id="scholarModal" class="opacity-0 pointer-events-none transition-opacity duration-300 fixed inset-0 bg-black bg-opacity-50 z-[2000] p-4 flex items-center justify-center">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-lg">
+            <div class="flex justify-between items-center p-4 border-b">
+                <h3 id="modalTitle" class="text-xl font-bold">Scholars in City</h3>
+                <button id="closeModal" class="text-slate-500 hover:text-slate-800 text-3xl leading-none">&times;</button>
+            </div>
+            <div id="scholarModalContent" class="p-4 md:p-6 max-h-[70vh] overflow-y-auto">
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            
+            const placeholderImg = 'https://placehold.co/96x96/e2e8f0/475569?text=No+Image';
+
+            /*
+            * =================================================================
+            * EASY SCHOLAR DATABASE
+            * To add a new scholar, copy the object structure below and add it
+            * to the SCHOLAR_DATA array. All fields are required except
+            * deathCity/Lat/Lng, books, and teachers, which are optional.
+            *
+            * {
+            * id: [Unique Number],
+            * name: "[Full Name]",
+            * arabicName: "[Name in Arabic]",
+            * birth: [Year CE],
+            * death: [Year CE],
+            * madhab: "[Hanafi/Maliki/Shafi'i/Hanbali/N/A]",
+            * specialization: "[Comma-separated string, e.g., 'Fiqh, Hadith']",
+            * birthCity: "[City Name]",
+            * birthLat: [Latitude],
+            * birthLng: [Longitude],
+            * deathCity: "[City Name]", // Optional
+            * deathLat: [Latitude],   // Optional
+            * deathLng: [Longitude],  // Optional
+            * bio: "[Short biography]",
+            * imageUrl: "https://placehold.co/",
+            * wikiUrl: "[Full Wikipedia URL]",
+            * books: ["[Book 1", "Book 2"]], // Optional array
+            * teachers: ["[Teacher 1", "Teacher 2"]] // Optional array
+            * },
+            * =================================================================
+            */
+            const SCHOLAR_DATA = [
+                // 1st Century
+                { id: 1, name: "Imam Malik ibn Anas", arabicName: "مالك بن أنس", birth: 711, death: 795, madhab: "Maliki", specialization: "Fiqh, Hadith", birthCity: "Medina", birthLat: 24.4686, birthLng: 39.6142, bio: "The pre-eminent scholar of Medina, his magnum opus, Al-Muwatta, was one of the first and most highly respected collections of hadith which also incorporated the juristic practice of the people of Medina. His teachings became the foundation for the Maliki school of jurisprudence, which became dominant in North Africa and Al-Andalus.", imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f9/Imam_Malik_calligraphy.svg/512px-Imam_Malik_calligraphy.svg.png", wikiUrl: "https://en.wikipedia.org/wiki/Malik_ibn_Anas", books: ["Al-Muwatta"], teachers: ["Nafi' ibn Sarjis", "Ibn Shihab al-Zuhri", "Ja'far al-Sadiq"] },
+                { id: 2, name: "Imam Abu Hanifa", arabicName: "أبو حنيفة النعمان", birth: 699, death: 767, madhab: "Hanafi", specialization: "Fiqh", birthCity: "Kufa", birthLat: 32.027, birthLng: 44.402, bio: "Known as 'The Great Imam' (al-Imām al-Aʿẓam), he was a pioneer in the systematization of Islamic law. His methodology, which prioritized reason (ra'y) and analogical deduction (qiyas) alongside scripture, formed the basis of the Hanafi school, now the most widely followed madhhab in the Sunni world.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Abu_Hanifa", books: ["Kitab al-Athar", "Al-Fiqh al-Akbar"], teachers: ["Hammad ibn Abi Sulayman", "Ja'far al-Sadiq"] },
+                { id: 3, name: "Imam Al-Shafi'i", arabicName: "محمد بن إدريس الشافعي", birth: 767, death: 820, madhab: "Shafi'i", specialization: "Fiqh, Usul", birthCity: "Gaza", birthLat: 31.5, birthLng: 34.4667, deathCity: "Cairo", deathLat: 30.0444, deathLng: 31.2357, bio: "Considered the father of Islamic jurisprudence (Usul al-Fiqh). In his seminal work, Al-Risala, he synthesized the Hanafi emphasis on reason with the Maliki reliance on tradition, creating a coherent system for deriving law. His work established the four primary sources of law: Qur'an, Sunnah, Ijma (consensus), and Qiyas (analogy).", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Shafi%27i", books: ["Al-Risala", "Kitab al-Umm"], teachers: ["Malik ibn Anas", "Muhammad al-Shaybani"] },
+                { id: 4, name: "Imam Ahmad ibn Hanbal", arabicName: "أحمد بن حنبل", birth: 780, death: 855, madhab: "Hanbali", specialization: "Fiqh, Hadith", birthCity: "Baghdad", birthLat: 33.3152, birthLng: 44.3661, bio: "A towering figure in hadith scholarship and the eponym of the Hanbali school of law. He is most famous for compiling the Musnad Ahmad ibn Hanbal, a vast collection of over 27,000 hadiths. He endured persecution during the Mihna for upholding the traditional belief in the uncreated nature of the Qur'an.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Ahmad_ibn_Hanbal", books: ["Musnad Ahmad ibn Hanbal"], teachers: ["Al-Shafi'i", "Sufyan ibn Uyaynah"] },
+                { id: 101, name: "Abd al-Rahman al-Awza'i", arabicName: "عبد الرحمن الأوزاعي", birth: 707, death: 774, madhab: "N/A", specialization: "Fiqh", birthCity: "Baalbek", birthLat: 34.006, birthLng: 36.208, deathCity: "Beirut", deathLat: 33.8938, deathLng: 35.5018, bio: "The chief representative of the Syrian school of jurisprudence, which was dominant in the Levant and Al-Andalus for a period. Although his school of thought eventually became extinct, his juristic opinions are still highly regarded and cited in comparative Fiqh.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Awza%27i", books: ["Sunan al-Awza'i"], teachers: ["Ata ibn Abi Rabah"] },
+                { id: 102, name: "Sufyan al-Thawri", arabicName: "سفيان الثوري", birth: 716, death: 778, madhab: "N/A", specialization: "Fiqh, Hadith, Tafsir", birthCity: "Kufa", birthLat: 32.027, birthLng: 44.402, deathCity: "Basra", deathLat: 30.5081, deathLng: 47.7836, bio: "A jurist, hadith narrator, and ascetic renowned for his piety and encyclopedic knowledge. He founded the short-lived Thawri madhhab. He was considered a master of hadith and was known for his rigorous standards in narration.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Sufyan_al-Thawri", books: ["Tafsir al-Thawri"], teachers: ["Sulayman al-A'mash"] },
+                // 2nd Century
+                { id: 5, name: "Imam al-Bukhari", arabicName: "محمد بن إسماعيل البخاري", birth: 810, death: 870, madhab: "N/A", specialization: "Hadith", birthCity: "Bukhara", birthLat: 39.7747, birthLng: 64.4286, bio: "One of the most celebrated scholars in Islamic history, he is the author of the hadith collection known as Sahih al-Bukhari. He famously spent 16 years compiling his work, which is considered by Sunni Muslims to be the most authentic book after the Qur'an. His criteria for authenticity were exceptionally strict.", imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/52/Imam_Bukhari_calligraphy.svg/512px-Imam_Bukhari_calligraphy.svg.png", wikiUrl: "https://en.wikipedia.org/wiki/Muhammad_al-Bukhari", books: ["Sahih al-Bukhari", "Al-Adab al-Mufrad"], teachers: ["Ahmad ibn Hanbal", "Ali ibn al-Madini"] },
+                { id: 6, name: "Imam Muslim", arabicName: "مسلم بن الحجاج", birth: 821, death: 875, madhab: "N/A", specialization: "Hadith", birthCity: "Nishapur", birthLat: 36.213, birthLng: 58.795, bio: "A student of Imam al-Bukhari, his hadith collection, Sahih Muslim, is considered the second most authentic collection in Sunni Islam. It is praised for its excellent organization of hadiths by topic, making it a highly accessible and influential reference for Islamic law and creed.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Muslim_ibn_al-Hajjaj", books: ["Sahih Muslim"], teachers: ["Al-Bukhari", "Ahmad ibn Hanbal"] },
+                { id: 16, name: "At-Tirmidhi", arabicName: "أبو عيسى محمد الترمذي", birth: 824, death: 892, madhab: "N/A", specialization: "Hadith", birthCity: "Termez", birthLat: 37.2167, birthLng: 67.2667, bio: "A prominent hadith scholar and student of al-Bukhari. He authored Jami' at-Tirmidhi, one of the six canonical hadith compilations (Kutub al-Sittah). His work is notable for mentioning the opinions of different jurists and for providing a classification of the authenticity of each hadith.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Tirmidhi", books: ["Jami' at-Tirmidhi", "Shama'il Muhammadiyah"], teachers: ["Al-Bukhari", "Abu Dawud"] },
+                { id: 17, name: "Abu Dawud", arabicName: "أبو داود السجستاني", birth: 817, death: 889, madhab: "Hanbali", specialization: "Hadith", birthCity: "Sistan", birthLat: 31.029, birthLng: 61.502, deathCity: "Basra", deathLat: 30.5081, deathLng: 47.7836, bio: "A renowned hadith collector who compiled Sunan Abu Dawud, one of the six canonical collections. He reportedly collected 500,000 hadiths but selected only 4,800 for his Sunan, which is particularly respected for its comprehensive collection of legal hadiths (ahadith al-ahkam).", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Abu_Dawud", books: ["Sunan Abu Dawud"], teachers: ["Ahmad ibn Hanbal"] },
+                { id: 18, name: "Ibn Majah", arabicName: "ابن ماجه", birth: 824, death: 887, madhab: "N/A", specialization: "Hadith", birthCity: "Qazvin", birthLat: 36.2688, birthLng: 50.0042, bio: "The compiler of Sunan Ibn Majah, which is generally considered the sixth of the six canonical hadith collections. While containing some hadiths of weaker authenticity, it is valued for its unique narrations and excellent arrangement.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Ibn_Majah", books: ["Sunan Ibn Majah"], teachers: ["Abu Bakr ibn Abi Shaybah"] },
+                { id: 19, name: "Al-Nasa'i", arabicName: "أحمد بن شعيب النسائي", birth: 829, death: 915, madhab: "Shafi'i", specialization: "Hadith", birthCity: "Nasa", birthLat: 37.95, birthLng: 58.3833, deathCity: "Ramla", deathLat: 31.928, deathLng: 34.869, bio: "Authored 'Al-Sunan al-Sughra' (also known as Sunan al-Nasa'i), which is considered one of the most authentic of the six canonical hadith collections, with some scholars placing it third in authenticity after the Sahihs of Bukhari and Muslim due to its stringent criteria.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Nasa%27i", books: ["Al-Sunan al-Sughra"], teachers: ["Qutayba ibn Sa'id"] },
+                { id: 33, name: "Al-Tahawi", arabicName: "أبو جعفر الطحاوي", birth: 853, death: 933, madhab: "Hanafi", specialization: "Theology, Fiqh", birthCity: "Taha", birthLat: 27.55, birthLng: 30.8, deathCity: "Cairo", deathLat: 30.0444, deathLng: 31.2357, bio: "A leading Hanafi jurist and theologian from Egypt. He is most famous for his creedal text, 'Al-Aqidah al-Tahawiyyah', which became a foundational text for the Maturidi school of theology and is widely studied by Sunnis of all legal schools to this day.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Tahawi", books: ["Al-Aqidah al-Tahawiyyah", "Sharh Ma'ani al-Athar"], teachers: ["Isma'il ibn Yahya al-Muzani"] },
+                { id: 103, name: "Al-Tabari", arabicName: "محمد بن جرير الطبري", birth: 839, death: 923, madhab: "Jariri", specialization: "Tafsir, History", birthCity: "Amol", birthLat: 36.47, birthLng: 52.35, deathCity: "Baghdad", deathLat: 33.3152, deathLng: 44.3661, bio: "A polymath and one of the most influential figures in Islamic scholarship. His Qur'anic commentary, 'Tafsir al-Tabari', is one of the most comprehensive and important works in the field. His historical work, 'History of the Prophets and Kings', is a primary source for the early history of Islam.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Tabari", books: ["Tafsir al-Tabari", "History of the Prophets and Kings"], teachers: ["Ahmad ibn Hammad al-Dulabi"] },
+                // 3rd Century
+                { id: 27, name: "Al-Bayhaqi", arabicName: "أبو بكر البيهقي", birth: 994, death: 1066, madhab: "Shafi'i", specialization: "Hadith, Fiqh", birthCity: "Bayhaq (Nishapur)", birthLat: 36.213, birthLng: 58.795, bio: "A major Shafi'i jurist and hadith scholar of the Ash'ari school of theology. He is renowned for his comprehensive work 'Al-Sunan al-Kubra', a vast collection of hadiths that supports the legal opinions of the Shafi'i school, and 'Shu'ab al-Iman' (The Branches of Faith).", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Bayhaqi", books: ["Al-Sunan al-Kubra", "Shu'ab al-Iman"], teachers: ["Al-Hakim al-Nishapuri"] },
+                { id: 28, name: "Ibn 'Abd al-Barr", arabicName: "ابن عبد البر", birth: 978, death: 1071, madhab: "Maliki", specialization: "Fiqh, Hadith, History", birthCity: "Cordoba", birthLat: 37.8882, birthLng: -4.7794, bio: "A leading Maliki scholar from al-Andalus, known as the 'Hafiz of the West'. His work 'Al-Istiab fi Ma'rifat al-Ashab' is a comprehensive biographical dictionary of the Sahaba, and 'Jami' Bayan al-Ilm wa Fadlihi' is a classic on the virtues of knowledge.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Ibn_Abd_al-Barr", books: ["Al-Istiab", "Jami' Bayan al-Ilm wa Fadlihi"], teachers: ["Abu Umar al-Talamanki"] },
+                { id: 32, name: "Al-Hakim al-Nishapuri", arabicName: "الحاكم النيسابوري", birth: 933, death: 1014, madhab: "Shafi'i", specialization: "Hadith", birthCity: "Nishapur", birthLat: 36.213, birthLng: 58.795, bio: "A prominent hadith scholar known as the 'Muhaddith of Khurasan'. His most famous work is 'Al-Mustadrak ala al-Sahihayn', which he intended as a supplement to the Sahihs of al-Bukhari and Muslim, collecting authentic hadiths that he believed met their criteria.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Hakim_al-Nishapuri", books: ["Al-Mustadrak ala al-Sahihayn"], teachers: ["Al-Daraqutni"] },
+                { id: 104, name: "Al-Mawardi", arabicName: "الماوردي", birth: 972, death: 1058, madhab: "Shafi'i", specialization: "Fiqh, Political Science", birthCity: "Basra", birthLat: 30.5081, birthLng: 47.7836, deathCity: "Baghdad", deathLat: 33.3152, deathLng: 44.3661, bio: "A prominent jurist of the Shafi'i school, most famous for his work 'Al-Ahkam al-Sultaniyya' (The Ordinances of Government), which became a foundational text in Islamic political thought, outlining the functions and responsibilities of the caliphate and state.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Mawardi", books: ["Al-Ahkam al-Sultaniyya"], teachers: ["Abu al-Qasim al-Saymari"] },
+                { id: 105, name: "Ibn Hazm", arabicName: "ابن حزم الأندلسي", birth: 994, death: 1064, madhab: "Zahiri", specialization: "Fiqh, Theology, Philosophy", birthCity: "Cordoba", birthLat: 37.8882, birthLng: -4.7794, bio: "A polymath from al-Andalus and the foremost proponent of the Zahiri (literalist) school of thought. His book 'Al-Muhalla' is a major work of comparative jurisprudence, and 'The Ring of the Dove' is a classic on the art of love. He was known for his sharp polemics and extensive knowledge.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Ibn_Hazm", books: ["Al-Muhalla", "The Ring of the Dove"], teachers: ["Ahmad ibn al-Jasur"] },
+                // 4th Century
+                { id: 8, name: "Al-Ghazali", arabicName: "أبو حامد الغزالي", birth: 1058, death: 1111, madhab: "Shafi'i", specialization: "Theology, Philosophy, Usul", birthCity: "Tus", birthLat: 36.520, birthLng: 59.518, bio: "Titled 'The Proof of Islam' (Hujjat al-Islam), he was a highly influential philosopher, theologian, jurist, and mystic. His work 'Ihya' Ulum al-Din' is a spiritual classic that integrated Sufism with orthodox theology. After a spiritual crisis, he abandoned his prestigious career to pursue a life of asceticism, profoundly shaping Islamic thought.", imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/6/62/Al-Ghazali.svg/512px-Al-Ghazali.svg.png", wikiUrl: "https://en.wikipedia.org/wiki/Al-Ghazali", books: ["Ihya' Ulum al-Din", "The Incoherence of the Philosophers"], teachers: ["Al-Juwayni"] },
+                { id: 30, name: "Al-Juwayni", arabicName: "الجويني", birth: 1028, death: 1085, madhab: "Shafi'i", specialization: "Theology, Fiqh", birthCity: "Nishapur", birthLat: 36.213, birthLng: 58.795, bio: "Known as Imam al-Haramayn (Imam of the Two Holy Sanctuaries), he was a leading theologian and jurist of the Ash'ari school. His work in Usul al-Fiqh was highly influential, and he was the esteemed teacher of Al-Ghazali at the Nizamiyya of Nishapur.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Juwayni", books: ["Al-Burhan fi Usul al-Fiqh", "Kitab al-Irshad"], teachers: ["Abu al-Qasim al-Isfarayini"] },
+                { id: 106, name: "Al-Sarakhsi", arabicName: "السرخسي", birth: 1009, death: 1090, madhab: "Hanafi", specialization: "Fiqh, Usul", birthCity: "Sarakhs", birthLat: 36.544, birthLng: 61.157, bio: "A major Hanafi jurist known as 'Shams al-A'imma' (The Sun of the Imams). He famously dictated his 30-volume magnum opus, 'Al-Mabsut', entirely from memory while unjustly imprisoned in a well for over a decade, showcasing his extraordinary intellect and mastery of law.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Sarakhsi", books: ["Al-Mabsut", "Usul al-Sarakhsi"], teachers: ["Al-Halwani"] },
+                { id: 107, name: "Ibn Rushd (Averroes)", arabicName: "ابن رشد", birth: 1126, death: 1198, madhab: "Maliki", specialization: "Philosophy, Fiqh, Medicine", birthCity: "Cordoba", birthLat: 37.8882, birthLng: -4.7794, deathCity: "Marrakesh", deathLat: 31.6295, deathLng: -7.9811, bio: "A polymath from al-Andalus whose extensive commentaries on Aristotle had a profound impact on both Islamic philosophy and medieval European scholasticism. He sought to reconcile philosophy and religion, arguing they were two paths to the same truth. His work 'The Incoherence of the Incoherence' was a direct response to al-Ghazali.", imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/Averroes_color.jpg/512px-Averroes_color.jpg", wikiUrl: "https://en.wikipedia.org/wiki/Averroes", books: ["The Incoherence of the Incoherence", "Commentaries on Aristotle"], teachers: ["Ibn Tufail"] },
+                // 5th Century
+                { id: 26, name: "Ibn al-Jawzi", arabicName: "ابن الجوزي", birth: 1116, death: 1201, madhab: "Hanbali", specialization: "Fiqh, History", birthCity: "Baghdad", birthLat: 33.3152, birthLng: 44.3661, bio: "A prolific Hanbali scholar and preacher from Baghdad who is said to have authored over 1,000 works. He was known for his powerful sermons and his writings in jurisprudence, history, and admonitions, such as his famous work 'Sayd al-Khatir' (Captured Thoughts).", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Ibn_al-Jawzi", books: ["Sayd al-Khatir", "Talbis Iblis"], teachers: ["Ibn al-Zaghwani"] },
+                { id: 29, name: "Ibn Qudamah", arabicName: "ابن قدامة", birth: 1147, death: 1223, madhab: "Hanbali", specialization: "Fiqh", birthCity: "Jammain", birthLat: 32.10, birthLng: 35.21, deathCity: "Damascus", deathLat: 33.5138, deathLng: 36.2765, bio: "One of the most significant jurists and theologians of the Hanbali school. After migrating to Damascus, he authored 'Al-Mughni', a masterpiece of comparative jurisprudence that is considered one of the most important works in the school's history. He also wrote foundational texts on Hanbali creed.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Ibn_Qudamah", books: ["Al-Mughni", "Lum'at al-I'tiqad"], teachers: ["Abd al-Qadir al-Jilani"] },
+                { id: 108, name: "Fakhr al-Din al-Razi", arabicName: "فخر الدين الرازي", birth: 1150, death: 1210, madhab: "Shafi'i", specialization: "Theology, Tafsir, Philosophy", birthCity: "Ray", birthLat: 35.59, birthLng: 51.44, deathCity: "Herat", deathLat: 34.348, deathLng: 62.199, bio: "A polymath and influential theologian known for his integration of philosophical and scientific knowledge into Islamic sciences. His tafsir, 'Mafatih al-Ghayb' (Keys to the Unseen), is one of the largest and most philosophically-oriented commentaries on the Qur'an.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Fakhr_al-Din_al-Razi", books: ["Mafatih al-Ghayb", "Al-Matalib al-'Aliya"], teachers: ["Majd al-Din al-Jili"] },
+                // 6th Century
+                { id: 21, name: "Imam al-Nawawi", arabicName: "أبو زكريا يحيى بن شرف النووي", birth: 1233, death: 1277, madhab: "Shafi'i", specialization: "Hadith, Fiqh", birthCity: "Nawa", birthLat: 32.88, birthLng: 36.05, bio: "A leading authority in the Shafi'i school and a major hadith scholar. His most famous works, 'Riyad as-Salihin' and 'Al-Arba'in an-Nawawiyya' (Nawawi's Forty Hadiths), are among the most popular and widely studied collections of hadith in the world. He was known for his piety and asceticism.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Nawawi", books: ["Riyad as-Salihin", "Al-Arba'in an-Nawawiyya", "Minhaj al-Talibin"], teachers: ["Ishaq ibn Ahmad al-Maghribi"] },
+                { id: 23, name: "Al-Qurtubi", arabicName: "القرطبي", birth: 1214, death: 1273, madhab: "Maliki", specialization: "Tafsir, Fiqh", birthCity: "Cordoba", birthLat: 37.8882, birthLng: -4.7794, deathCity: "Asyut", deathLat: 27.181, deathLng: 31.1838, bio: "A famous mufassir and jurist from Cordoba who later settled in Egypt. He is most famous for his extensive and highly regarded commentary of the Qur'an, 'Tafsir al-Qurtubi', which focuses primarily on extracting legal rulings and regulations from the text.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Qurtubi", books: ["Tafsir al-Qurtubi"], teachers: ["Ibn al-Arabi"] },
+                { id: 109, name: "Izz al-Din ibn 'Abd al-Salam", arabicName: "العز بن عبد السلام", birth: 1181, death: 1262, madhab: "Shafi'i", specialization: "Fiqh, Usul", birthCity: "Damascus", birthLat: 33.5138, birthLng: 36.2765, deathCity: "Cairo", deathLat: 30.0444, deathLng: 31.2357, bio: "Known as the 'Sultan of the Scholars' (Sultan al-Ulama), he was a renowned jurist famous for his integrity and courage in holding rulers accountable. His work on the objectives of law, 'Qawa'id al-Ahkam', was a significant contribution to the field of Usul al-Fiqh.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Izz_al-Din_ibn_'Abd_al-Salam", books: ["Qawa'id al-Ahkam fi Masalih al-Anam"], teachers: ["Fakhr al-Din ibn Asakir"] },
+                // 7th Century
+                { id: 11, name: "Ibn Taymiyyah", arabicName: "ابن تيمية", birth: 1263, death: 1328, madhab: "Hanbali", specialization: "Theology, Fiqh", birthCity: "Harran", birthLat: 36.8667, birthLng: 39.0333, deathCity: "Damascus", deathLat: 33.5138, deathLng: 36.2765, bio: "A controversial but exceptionally influential theologian and jurist. He advocated for a return to the pristine sources of the Qur'an and Sunnah and was a staunch critic of practices he considered religious innovations. His extensive writings (fatwas) have profoundly influenced many modern Islamic movements. He died in prison in Damascus.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Ibn_Taymiyyah", books: ["Majmu al-Fatawa", "Al-Aqidah Al-Waasitiyyah"], teachers: ["Shams al-Din al-Maqdisi"] },
+                { id: 24, name: "Ibn al-Qayyim", arabicName: "ابن قيم الجوزية", birth: 1292, death: 1350, madhab: "Hanbali", specialization: "Theology, Fiqh", birthCity: "Damascus", birthLat: 33.5138, birthLng: 36.2765, bio: "The most prominent student of Ibn Taymiyyah, he was a major theologian, jurist, and spiritual writer. He shared his teacher's imprisonment and helped to popularize his ideas. His works on spirituality and theology, such as 'Za'd al-Ma'ad', are widely read and admired.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Ibn_Qayyim_al-Jawziyya", books: ["Za'd al-Ma'ad", "I'lam al-Muwaqqi'in", "Al-Wabil al-Sayyib"], teachers: ["Ibn Taymiyyah"] },
+                { id: 25, name: "Al-Dhahabi", arabicName: "الذهبي", birth: 1274, death: 1348, madhab: "Shafi'i", specialization: "History, Hadith", birthCity: "Damascus", birthLat: 33.5138, birthLng: 36.2765, bio: "A leading historian and hadith scholar of his era. He is most famous for his monumental biographical dictionary, 'Siyar A'lam al-Nubala' (The Lives of Noble Figures), which provides invaluable historical and biographical information on thousands of Islamic personalities. He was a student of Ibn Taymiyyah but maintained his own scholarly independence.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Dhahabi", books: ["Siyar A'lam al-Nubala'", "Tarikh al-Islam"], teachers: ["Ibn Taymiyyah"] },
+                { id: 110, name: "Al-Shatibi", arabicName: "الشاطبي", birth: 1320, death: 1388, madhab: "Maliki", specialization: "Fiqh, Usul", birthCity: "Granada", birthLat: 37.1773, birthLng: -3.5986, bio: "An Andalusian Maliki jurist famous for his groundbreaking work on the objectives of Islamic law (Maqasid al-Shari'ah). His book, 'Al-Muwafaqat fi Usul al-Shari'ah', provided a systematic theory of the higher goals of the law, which has become highly influential in modern Islamic legal thought.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Shatibi", books: ["Al-Muwafaqat fi Usul al-Shari'ah"], teachers: ["Abu al-Qasim al-Sharif al-Sabti"] },
+                // 8th Century
+                { id: 10, name: "Ibn Khaldun", arabicName: "ابن خلدون", birth: 1332, death: 1406, madhab: "Maliki", specialization: "History, Sociology", birthCity: "Tunis", birthLat: 36.8065, birthLng: 10.1815, deathCity: "Cairo", deathLat: 30.0444, deathLng: 31.2357, bio: "A polymath widely regarded as a forerunner of modern historiography, sociology, and economics. In his masterpiece, the 'Muqaddimah' (Introduction), he introduced a new science of civilization ('ilm al-'umran) and analyzed the cyclical nature of dynasties and societies, making him one of the most original thinkers of the medieval period.", imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d3/Ibn_Khaldun_calligraphy.svg/512px-Ibn_Khaldun_calligraphy.svg.png", wikiUrl: "https://en.wikipedia.org/wiki/Ibn_Khaldun", books: ["Muqaddimah", "Kitab al-'Ibar"], teachers: ["Ibn al-Khatib"] },
+                { id: 20, name: "Ibn Kathir", arabicName: "ابن كثير", birth: 1301, death: 1373, madhab: "Shafi'i", specialization: "Tafsir, Hadith, History", birthCity: "Busra", birthLat: 32.5167, birthLng: 36.4833, deathCity: "Damascus", deathLat: 33.5138, deathLng: 36.2765, bio: "A highly influential historian, exegete, and scholar during the Mamluk era. He is best known for his Qur'anic commentary, 'Tafsir ibn Kathir', which is highly regarded for its reliance on hadith to explain verses. His universal history, 'Al-Bidaya wa'l-Nihaya' (The Beginning and the End), is another major work.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Ibn_Kathir", books: ["Tafsir ibn Kathir", "Al-Bidaya wa'l-Nihaya"], teachers: ["Ibn Taymiyyah", "Al-Dhahabi"] },
+                { id: 22, name: "Ibn Hajar al-Asqalani", arabicName: "ابن حجر العسقلاني", birth: 1372, death: 1449, madhab: "Shafi'i", specialization: "Hadith", birthCity: "Cairo", birthLat: 30.0444, birthLng: 31.2357, bio: "Widely regarded as the final authority on hadith in the medieval period. He is best known for his monumental commentary on Sahih al-Bukhari, titled 'Fath al-Bari' (Victory of the Creator), which is considered the definitive and most comprehensive commentary on the work. He also authored 'Bulugh al-Maram'.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Ibn_Hajar_al-Asqalani", books: ["Fath al-Bari", "Bulugh al-Maram"], teachers: ["Siraj al-Din al-Bulqini"] },
+                { id: 111, name: "Ibn Rajab al-Hanbali", arabicName: "ابن رجب الحنبلي", birth: 1335, death: 1393, madhab: "Hanbali", specialization: "Fiqh, Hadith", birthCity: "Baghdad", birthLat: 33.3152, birthLng: 44.3661, deathCity: "Damascus", deathLat: 33.5138, deathLng: 36.2765, bio: "A major Hanbali scholar known for his profound knowledge of hadith and its sciences. His commentary on Nawawi's Forty Hadith, 'Jami al-Ulum wa al-Hikam', is famous for its depth and spiritual insights. His 'Lata'if al-Ma'arif' details the religious practices for each month of the Islamic calendar.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Ibn_Rajab", books: ["Jami al-Ulum wa al-Hikam", "Lata'if al-Ma'arif"], teachers: ["Ibn al-Qayyim"] },
+                // 9th Century
+                { id: 12, name: "Jalal al-Din al-Suyuti", arabicName: "جلال الدين السيوطي", birth: 1445, death: 1505, madhab: "Shafi'i", specialization: "Hadith, Tafsir, History", birthCity: "Cairo", birthLat: 30.0444, birthLng: 31.2357, bio: "An exceptionally prolific writer and polymath who is believed to have authored over 700 works across nearly every Islamic science. His famous concise Qur'anic exegesis, 'Tafsir al-Jalalayn', co-authored with his teacher, is a staple in traditional seminaries. His 'Al-Itqan fi Ulum al-Qur'an' is a classic on the sciences of the Qur'an.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Suyuti", books: ["Tafsir al-Jalalayn", "History of the Caliphs", "Al-Itqan fi Ulum al-Qur'an"], teachers: ["Jalal al-Din al-Mahalli"] },
+                { id: 112, name: "Zakariyya al-Ansari", arabicName: "زكريا الأنصاري", birth: 1420, death: 1520, madhab: "Shafi'i", specialization: "Fiqh, Hadith", birthCity: "Suez", birthLat: 29.97, birthLng: 32.53, deathCity: "Cairo", deathLat: 30.0444, deathLng: 31.2357, bio: "Known as the 'Shaykh al-Islam' of his time, he was a highly influential Shafi'i jurist who served as the Chief Qadi of Egypt. His commentaries and legal works, such as 'Fath al-Wahhab', became standard references in the madhhab for centuries.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Zakariyya_al-Ansari", books: ["Fath al-Wahhab", "Tuhfat al-Tullab"], teachers: ["Ibn Hajar al-Asqalani"] },
+                // 11th Century
+                { id: 31, name: "Shah Waliullah Dehlawi", arabicName: "شاه ولي الله الدهلوي", birth: 1703, death: 1762, madhab: "Hanafi", specialization: "Theology, Hadith, Sociology", birthCity: "Phulat", birthLat: 29.35, birthLng: 77.8, deathCity: "Delhi", deathLat: 28.6139, deathLng: 77.2090, bio: "An influential Islamic scholar and reformer from the Indian subcontinent who sought to reconcile differences between various Islamic disciplines and legal schools. His magnum opus, 'Hujjat Allah al-Baligha' (The Conclusive Argument from God), is a seminal work in Islamic philosophy and theology.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Shah_Waliullah_Dehlawi", books: ["Hujjat Allah al-Baligha", "Al-Fawz al-Kabir"], teachers: ["Muhammad Afdal al-Siyalkuti"] },
+                { id: 34, name: "Muhammad ibn Abd al-Wahhab", arabicName: "محمد بن عبد الوهاب", birth: 1703, death: 1792, madhab: "Hanbali", specialization: "Theology", birthCity: "Uyayna", birthLat: 24.89, birthLng: 46.47, deathCity: "Diriyah", deathLat: 24.733, deathLng: 46.57, bio: "A religious leader and theologian from central Arabia who founded the reform movement now known as Wahhabism. He advocated for a purification of the religion based on a strict interpretation of Tawhid (monotheism). His alliance with Muhammad bin Saud led to the establishment of the first Saudi state.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Muhammad_ibn_Abd_al-Wahhab", books: ["Kitab al-Tawhid"], teachers: ["Abdullah ibn Ibrahim ibn Sayf"] },
+                // 12th Century
+                { id: 113, name: "Al-Shawkani", arabicName: "محمد الشوكاني", birth: 1759, death: 1834, madhab: "N/A", specialization: "Fiqh, Tafsir, Hadith", birthCity: "Shawkan (Yemen)", birthLat: 15.9, birthLng: 43.8, deathCity: "Sana'a", deathLat: 15.3694, deathLng: 44.1910, bio: "A prominent Yemeni scholar known for his emphasis on ijtihad (independent legal reasoning) and his critique of taqlid (blind following of a madhhab). His works, such as 'Nayl al-Awtar', a commentary on a collection of legal hadiths, often transcend traditional madhhab lines and have been influential in modern Salafi movements.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Al-Shawkani", books: ["Nayl al-Awtar", "Fath al-Qadir"], teachers: ["Abd al-Qadir ibn Ahmad"] },
+                // 13th Century
+                { id: 114, name: "Muhammad Abduh", arabicName: "محمد عبده", birth: 1849, death: 1905, madhab: "Hanafi", specialization: "Theology, Philosophy", birthCity: "Nile Delta", birthLat: 30.8, birthLng: 31.0, deathCity: "Alexandria", deathLat: 31.20, deathLng: 29.91, bio: "An Egyptian Islamic jurist and liberal reformer, regarded as one of the key founding figures of Islamic Modernism. He sought to reconcile Islamic teachings with modern Western thought, advocating for educational and legal reforms. He served as the Grand Mufti of Egypt.", imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/Muhammad_Abduh.jpg/512px-Muhammad_Abduh.jpg", wikiUrl: "https://en.wikipedia.org/wiki/Muhammad_Abduh", books: ["Risalat al-Tawhid"], teachers: ["Jamal al-Din al-Afghani"] },
+                { id: 115, name: "Rashid Rida", arabicName: "رشيد رضا", birth: 1865, death: 1935, madhab: "Hanafi", specialization: "Theology, Tafsir", birthCity: "Al-Qalamoun (Lebanon)", birthLat: 34.38, birthLng: 35.79, deathCity: "Cairo", deathLat: 30.0444, deathLng: 31.2357, bio: "A prominent Islamic scholar and reformer, and a student of Muhammad Abduh. He continued his teacher's work through the influential journal 'Al-Manar'. While initially a modernist, his views became more conservative and aligned with Salafism over time. His 'Tafsir al-Manar' is a major modernist commentary on the Qur'an.", imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d4/Rashid_Rida.jpg/512px-Rashid_Rida.jpg", wikiUrl: "https://en.wikipedia.org/wiki/Rashid_Rida", books: ["Tafsir al-Manar"], teachers: ["Muhammad Abduh"] },
+                // 14th Century
+                { id: 116, name: "Muhammad Nasiruddin al-Albani", arabicName: "محمد ناصر الدين الألباني", birth: 1914, death: 1999, madhab: "N/A", specialization: "Hadith", birthCity: "Shkodër", birthLat: 42.06, birthLng: 19.51, deathCity: "Amman", deathLat: 31.94, deathLng: 35.92, bio: "An influential Salafi hadith scholar of the 20th century, famous for his extensive work in authenticating and classifying hadith. Though self-taught, his analyses of hadith chains and narrators gained him widespread recognition. His work is a cornerstone of the modern Salafi movement.", imageUrl: placeholderImg, wikiUrl: "https://en.wikipedia.org/wiki/Muhammad_Nasiruddin_al-Albani", books: ["Silsalat al-Ahadith al-Sahihah"], teachers: ["Self-taught primarily"] }
+            ];
+
+            const scholars = SCHOLAR_DATA;
+
+            // --- MAP & UI ELEMENTS ---
+            const map = L.map('map').setView([30, 45], 4);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+                maxZoom: 19
+            }).addTo(map);
+            const markersLayer = L.layerGroup().addTo(map);
+
+            const timeline = document.getElementById('timeline');
+            const yearDisplay = document.getElementById('year-display');
+            const madhabFiltersContainer = document.getElementById('madhab-filters');
+            const specializationFiltersContainer = document.getElementById('specialization-filters');
+            const modal = document.getElementById('scholarModal');
+            const closeModalBtn = document.getElementById('closeModal');
+            const modalTitle = document.getElementById('modalTitle');
+            const modalContent = document.getElementById('scholarModalContent');
+            const sidebar = document.getElementById('filterSidebar');
+            const sidebarToggle = document.getElementById('sidebarToggle');
+            const calendarToggle = document.getElementById('calendarToggle');
+            const ceLabel = document.getElementById('ceLabel');
+            const ahLabel = document.getElementById('ahLabel');
+
+            const GREGORIAN_START = 632;
+            const GREGORIAN_END = 2024;
+            const HIJRI_START = Math.round((GREGORIAN_START - 622) * 1.0307);
+            const HIJRI_END = Math.round((GREGORIAN_END - 622) * 1.0307);
+
+            function gregorianToHijri(gYear) { return Math.round((gYear - 622) * 1.0307); }
+            function hijriToGregorian(hYear) { return Math.round(hYear / 1.0307 + 622); }
+            
+            function populateFilters() {
+                const madhabs = [...new Set(scholars.map(s => s.madhab))].sort();
+                const specializations = [...new Set(scholars.flatMap(s => s.specialization.split(', ')))].sort();
+                madhabFiltersContainer.innerHTML = madhabs.map(madhab => `
+                    <div class="flex items-center">
+                        <input type="checkbox" id="madhab-${madhab}" value="${madhab}" class="filter-checkbox h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" data-type="madhab" checked>
+                        <label for="madhab-${madhab}" class="ml-2 text-gray-700">${madhab}</label>
+                    </div>`).join('');
+                specializationFiltersContainer.innerHTML = specializations.map(spec => `
+                    <div class="flex items-center">
+                        <input type="checkbox" id="spec-${spec}" value="${spec}" class="filter-checkbox h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" data-type="specialization" checked>
+                        <label for="spec-${spec}" class="ml-2 text-gray-700">${spec}</label>
+                    </div>`).join('');
+                document.querySelectorAll('.filter-checkbox').forEach(cb => cb.addEventListener('change', updateMap));
+            }
+
+            function updateMap() {
+                const isHijri = calendarToggle.checked;
+                let year;
+                let displayYear = parseInt(timeline.value);
+
+                if (isHijri) {
+                    year = hijriToGregorian(displayYear);
+                    yearDisplay.textContent = `${displayYear} AH`;
+                } else {
+                    year = displayYear;
+                    yearDisplay.textContent = `${year} CE`;
+                }
+                
+                const selectedMadhabs = Array.from(document.querySelectorAll('#madhab-filters input:checked')).map(cb => cb.value);
+                const selectedSpecializations = Array.from(document.querySelectorAll('#specialization-filters input:checked')).map(cb => cb.value);
+                const activeScholars = scholars.filter(s => year >= s.birth && year <= s.death && selectedMadhabs.includes(s.madhab) && selectedSpecializations.some(spec => s.specialization.includes(spec)));
+                
+                const scholarsByCity = activeScholars.reduce((acc, scholar) => {
+                    let city, lat, lng;
+                    const isPastMidlife = scholar.deathCity && year > (scholar.birth + (scholar.death - scholar.birth) / 2);
+                    
+                    if (isPastMidlife) {
+                        city = scholar.deathCity;
+                        lat = scholar.deathLat;
+                        lng = scholar.deathLng;
+                    } else {
+                        city = scholar.birthCity;
+                        lat = scholar.birthLat;
+                        lng = scholar.birthLng;
+                    }
+                    
+                    // More robust check for coordinates
+                    if (lat == null || lng == null) {
+                        return acc;
+                    }
+
+                    const key = `${city}-${lat}-${lng}`;
+                    if (!acc[key]) acc[key] = { city, lat, lng, scholars: [] };
+                    acc[key].scholars.push(scholar);
+                    return acc;
+                }, {});
+
+                markersLayer.clearLayers();
+                Object.values(scholarsByCity).forEach(group => {
+                    const count = group.scholars.length;
+                    const iconSize = 20 + Math.min(count * 4, 30);
+                    const icon = L.divIcon({ html: `<div class="scholar-cluster-icon" style="width:${iconSize}px; height:${iconSize}px; font-size:${iconSize/2.5}px;">${count}</div>`, className: '', iconSize: [iconSize, iconSize], iconAnchor: [iconSize/2, iconSize/2] });
+                    const marker = L.marker([group.lat, group.lng], { icon }).addTo(markersLayer).bindTooltip(group.city, { permanent: true, direction: 'top', offset: [0, -iconSize/2], className: 'leaflet-tooltip-custom' });
+                    const groupKey = `${group.city}-${group.lat}-${group.lng}`;
+                    marker.on('click', (e) => {
+                        L.DomEvent.stopPropagation(e);
+                        const isModalOpen = modal.classList.contains('opacity-100');
+                        const isSameGroup = modal.dataset.groupKey === groupKey;
+                        if (isModalOpen && isSameGroup) { hideModal(); } 
+                        else { showScholarModal(group, groupKey); }
+                    });
+                });
+            }
+            
+            function showScholarModal(group, groupKey) {
+                modalTitle.textContent = `Scholars in ${group.city}`;
+                modalContent.innerHTML = `<ul class="space-y-6">${group.scholars.map(scholar => `
+                    <li class="border-b border-slate-200 pb-4 last:border-b-0">
+                        <div class="flex flex-col sm:flex-row gap-4">
+                            <img src="${scholar.imageUrl}" onerror="this.onerror=null;this.src='${placeholderImg}';" alt="${scholar.name}" class="w-24 h-24 rounded-lg object-cover bg-slate-200 flex-shrink-0">
+                            <div class="flex-grow">
+                                <div class="flex items-baseline gap-x-3">
+                                    <p class="font-bold text-xl text-slate-800">${scholar.name}</p>
+                                    ${scholar.arabicName ? `<p class="text-lg text-slate-500 font-amiri">${scholar.arabicName}</p>` : ''}
+                                </div>
+                                <p class="text-sm text-slate-500">Madhab: <span class="font-medium text-slate-700">${scholar.madhab}</span></p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 text-sm mt-2">
+                                    <p><strong>Born:</strong> ${scholar.birthCity} (${scholar.birth} CE)</p>
+                                    <p><strong>Died:</strong> ${scholar.deathCity || scholar.birthCity} (${scholar.death} CE)</p>
+                                    <p><strong>Age:</strong> ${scholar.death - scholar.birth}</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-3 text-sm">
+                           <p class="text-slate-600">${scholar.bio}</p>
+                        </div>
+                        <div class="mt-3">
+                            ${scholar.books && scholar.books.length > 0 ? `
+                            <h4 class="font-semibold text-sm">Notable Works:</h4>
+                            <ul class="list-disc list-inside text-sm text-slate-600 pl-2">
+                                ${scholar.books.map(book => `<li>${book}</li>`).join('')}
+                            </ul>` : ''}
+                        </div>
+                        <div class="mt-2">
+                            ${scholar.teachers && scholar.teachers.length > 0 ? `
+                            <h4 class="font-semibold text-sm">Notable Teachers:</h4>
+                            <ul class="list-disc list-inside text-sm text-slate-600 pl-2">
+                                ${scholar.teachers.map(teacher => `<li>${teacher}</li>`).join('')}
+                            </ul>` : ''}
+                        </div>
+                        ${scholar.wikiUrl ? `
+                        <div class="mt-4">
+                            <a href="${scholar.wikiUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline">
+                                Read more on Wikipedia
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                            </a>
+                        </div>` : ''}
+                    </li>`).join('')}</ul>`;
+                modal.dataset.groupKey = groupKey;
+                modal.classList.remove('opacity-0', 'pointer-events-none');
+                modal.classList.add('opacity-100', 'pointer-events-auto');
+            }
+
+            function hideModal() {
+                modal.classList.remove('opacity-100', 'pointer-events-auto');
+                modal.classList.add('opacity-0', 'pointer-events-none');
+                delete modal.dataset.groupKey;
+            }
+
+            // --- EVENT LISTENERS ---
+            timeline.addEventListener('input', updateMap);
+            closeModalBtn.addEventListener('click', hideModal);
+            modal.addEventListener('click', (e) => { if (e.target === modal) hideModal(); });
+            
+            sidebarToggle.addEventListener('click', (e) => {
+                e.stopPropagation();
+                sidebar.classList.toggle('-translate-x-full');
+            });
+            
+            document.addEventListener('click', (e) => {
+                const isClickInsideSidebar = sidebar.contains(e.target);
+                const isClickOnToggle = sidebarToggle.contains(e.target);
+                if (!isClickInsideSidebar && !isClickOnToggle && !sidebar.classList.contains('-translate-x-full')) {
+                    sidebar.classList.add('-translate-x-full');
+                }
+            });
+
+            calendarToggle.addEventListener('change', () => {
+                const isHijri = calendarToggle.checked;
+                const currentSliderValue = parseInt(timeline.value);
+                let newSliderValue;
+
+                if (isHijri) {
+                    ahLabel.classList.replace('text-slate-500', 'text-blue-600');
+                    ceLabel.classList.replace('text-blue-600', 'text-slate-500');
+                    // We assume current value is Gregorian and convert to Hijri
+                    newSliderValue = gregorianToHijri(currentSliderValue);
+                    timeline.min = HIJRI_START;
+                    timeline.max = HIJRI_END;
+                } else {
+                    ceLabel.classList.replace('text-slate-500', 'text-blue-600');
+                    ahLabel.classList.replace('text-blue-600', 'text-slate-500');
+                    // We assume current value is Hijri and convert to Gregorian
+                    newSliderValue = hijriToGregorian(currentSliderValue);
+                    timeline.min = GREGORIAN_START;
+                    timeline.max = GREGORIAN_END;
+                }
+                timeline.value = newSliderValue;
+                updateMap();
+            });
+
+            // --- INITIALIZATION ---
+            populateFilters();
+            updateMap(); 
+        });
+    </script>
+</body>
+</html>
+
